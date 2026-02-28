@@ -644,6 +644,22 @@
       if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   });
+
+  // Chrome install buttons — show alert until published
+  const CHROME_STORE_URL = ''; // Replace with real URL after publishing
+  document.getElementById('chrome-install-btn')?.addEventListener('click', handleInstall);
+  document.querySelectorAll('.btn-primary').forEach(btn => {
+    if (btn.textContent.includes('Chrome')) btn.addEventListener('click', handleInstall);
+  });
+
+  function handleInstall(e) {
+    e.preventDefault();
+    if (CHROME_STORE_URL) {
+      window.open(CHROME_STORE_URL, '_blank');
+    } else {
+      alert('Coming soon to the Chrome Web Store! Check back shortly.');
+    }
+  }
 </script>
 
 </body>
