@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Communication Triage — Never Forget to Respond</title>
+  <meta name="description" content="A Chrome extension that helps you track and manage pending messages across Slack, Gmail, iMessage, LinkedIn, and WhatsApp." />
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #0a0a0f;
+      --surface: #111118;
+      --card: #1a1a24;
+      --border: rgba(255,255,255,0.06);
+      --text: #f0f0f5;
+      --text-dim: #8888a0;
+      --accent: #6366f1;
+      --accent-light: #818cf8;
+      --success: #22c55e;
+      --danger: #ef4444;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    /* Background */
+    .bg-grid {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+      background-size: 60px 60px;
+    }
+
+    .bg-glow {
+      position: fixed; width: 500px; height: 500px; border-radius: 50%;
+      filter: blur(150px); opacity: 0.12; pointer-events: none; z-index: 0;
+    }
+    .bg-glow-1 { background: var(--accent); top: -150px; left: -150px; }
+    .bg-glow-2 { background: #22c55e; bottom: -150px; right: -150px; }
+
+    section { position: relative; z-index: 1; }
+
+    .container { max-width: 1100px; margin: 0 auto; padding: 0 32px; }
+
+    /* Nav */
+    nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      padding: 16px 32px;
+      display: flex; justify-content: space-between; align-items: center;
+      background: rgba(10,10,15,0.85); backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-logo {
+      display: flex; align-items: center; gap: 10px;
+      font-weight: 700; font-size: 1.1rem; color: var(--text);
+      text-decoration: none;
+    }
+
+    .nav-logo svg { color: var(--accent); }
+
+    .nav-links { display: flex; gap: 28px; align-items: center; }
+
+    .nav-links a {
+      color: var(--text-dim); text-decoration: none; font-size: 0.9rem;
+      font-weight: 500; transition: color 0.3s;
+    }
+    .nav-links a:hover { color: var(--text); }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 12px 28px; border-radius: 10px; font-weight: 600;
+      font-size: 0.95rem; text-decoration: none; transition: all 0.3s;
+      cursor: pointer; border: none; font-family: inherit;
+    }
+
+    .btn-primary {
+      background: var(--accent); color: white;
+      box-shadow: 0 4px 20px rgba(99,102,241,0.3);
+    }
+    .btn-primary:hover {
+      background: var(--accent-light);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 30px rgba(99,102,241,0.4);
+    }
+
+    .btn-outline {
+      background: transparent; color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-outline:hover {
+      background: rgba(255,255,255,0.05);
+      border-color: rgba(255,255,255,0.15);
+    }
+
+    /* Hero */
+    .hero {
+      min-height: 100vh; display: flex; align-items: center;
+      padding-top: 80px; text-align: center;
+    }
+
+    .hero-inner { max-width: 750px; margin: 0 auto; }
+
+    .hero-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 16px; border-radius: 100px; font-size: 0.8rem;
+      background: rgba(99,102,241,0.1); border: 1px solid rgba(99,102,241,0.2);
+      color: var(--accent-light); font-weight: 500; margin-bottom: 28px;
+    }
+
+    .hero h1 {
+      font-size: 3.8rem; font-weight: 800; line-height: 1.1;
+      margin-bottom: 24px; letter-spacing: -0.02em;
+    }
+
+    .hero h1 .highlight {
+      background: linear-gradient(135deg, var(--accent), #a78bfa, var(--accent-light));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .hero-desc {
+      font-size: 1.2rem; color: var(--text-dim); max-width: 600px;
+      margin: 0 auto 40px; line-height: 1.7;
+    }
+
+    .hero-buttons { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+
+    .hero-screenshot {
+      margin-top: 60px; position: relative;
+      border-radius: 16px; overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+      background: var(--card);
+      max-width: 400px; margin-left: auto; margin-right: auto;
+    }
+
+    .hero-screenshot img {
+      width: 100%; display: block;
+    }
+
+    /* Mockup of the extension */
+    .mockup {
+      padding: 20px; text-align: left;
+    }
+
+    .mockup-header {
+      display: flex; align-items: center; gap: 8px;
+      padding-bottom: 14px; border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    .mockup-header svg { width: 20px; height: 20px; color: var(--accent); }
+
+    .mockup-header span { font-weight: 600; font-size: 0.95rem; }
+
+    .mockup-badge {
+      margin-left: auto; background: var(--accent); color: white;
+      padding: 2px 10px; border-radius: 10px; font-size: 0.75rem; font-weight: 600;
+    }
+
+    .mockup-task {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px; background: var(--surface); border-radius: 8px;
+      margin-bottom: 8px; border: 1px solid var(--border);
+    }
+
+    .mockup-platform {
+      width: 32px; height: 32px; border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.7rem; color: white; font-weight: 700; flex-shrink: 0;
+    }
+
+    .mockup-task-text { flex: 1; font-size: 0.8rem; }
+    .mockup-task-sender { font-size: 0.7rem; color: var(--accent-light); margin-bottom: 2px; }
+    .mockup-task-time { font-size: 0.65rem; color: var(--text-dim); }
+
+    .mockup-check {
+      width: 24px; height: 24px; border-radius: 6px;
+      border: 2px solid var(--border); flex-shrink: 0;
+    }
+
+    /* Platforms */
+    .platforms {
+      padding: 80px 0;
+      text-align: center;
+    }
+
+    .platforms-label {
+      font-size: 0.85rem; color: var(--text-dim); text-transform: uppercase;
+      letter-spacing: 2px; font-weight: 600; margin-bottom: 32px;
+    }
+
+    .platform-logos {
+      display: flex; justify-content: center; gap: 40px; flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .platform-item {
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      opacity: 0.6; transition: opacity 0.3s;
+    }
+    .platform-item:hover { opacity: 1; }
+
+    .platform-icon {
+      width: 48px; height: 48px; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .platform-icon svg { width: 24px; height: 24px; }
+    .platform-name { font-size: 0.75rem; color: var(--text-dim); font-weight: 500; }
+
+    /* Features */
+    .features { padding: 100px 0; }
+
+    .section-header { text-align: center; margin-bottom: 64px; }
+
+    .section-tag {
+      display: inline-block; padding: 6px 16px; border-radius: 100px;
+      font-size: 0.75rem; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 1.5px; margin-bottom: 16px;
+      background: rgba(99,102,241,0.1); border: 1px solid rgba(99,102,241,0.2);
+      color: var(--accent-light);
+    }
+
+    .section-title { font-size: 2.5rem; font-weight: 700; }
+
+    .features-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+
+    .feature-card {
+      padding: 32px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 16px;
+      transition: all 0.3s;
+    }
+    .feature-card:hover {
+      border-color: rgba(99,102,241,0.2);
+      transform: translateY(-4px);
+    }
+
+    .feature-icon {
+      width: 48px; height: 48px; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: 20px; font-size: 1.5rem;
+    }
+
+    .feature-card h3 { font-size: 1.1rem; font-weight: 600; margin-bottom: 10px; }
+    .feature-card p { color: var(--text-dim); font-size: 0.9rem; line-height: 1.6; }
+
+    /* How It Works */
+    .how-it-works { padding: 100px 0; }
+
+    .steps {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 32px; margin-top: 48px;
+    }
+
+    .step { text-align: center; }
+
+    .step-number {
+      width: 56px; height: 56px; border-radius: 14px;
+      background: rgba(99,102,241,0.15); border: 1px solid rgba(99,102,241,0.3);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.3rem; font-weight: 800; color: var(--accent-light);
+      margin: 0 auto 16px;
+    }
+
+    .step h3 { font-size: 1rem; font-weight: 600; margin-bottom: 8px; }
+    .step p { font-size: 0.85rem; color: var(--text-dim); line-height: 1.5; }
+
+    /* CTA */
+    .cta {
+      padding: 100px 0; text-align: center;
+    }
+
+    .cta-box {
+      padding: 60px 40px; background: linear-gradient(135deg, rgba(99,102,241,0.1), rgba(139,92,246,0.05));
+      border: 1px solid rgba(99,102,241,0.2); border-radius: 24px;
+    }
+
+    .cta-box h2 { font-size: 2.2rem; font-weight: 700; margin-bottom: 16px; }
+    .cta-box p { color: var(--text-dim); font-size: 1.1rem; margin-bottom: 32px; }
+
+    /* Privacy Policy */
+    .privacy { padding: 100px 0; }
+
+    .privacy-content {
+      max-width: 800px; margin: 0 auto;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 20px; padding: 48px;
+    }
+
+    .privacy-content h2 { font-size: 1.8rem; font-weight: 700; margin-bottom: 8px; }
+    .privacy-content .date { color: var(--text-dim); font-size: 0.9rem; margin-bottom: 32px; }
+    .privacy-content h3 { font-size: 1.1rem; font-weight: 600; margin-top: 28px; margin-bottom: 12px; color: var(--accent-light); }
+    .privacy-content p { color: var(--text-dim); margin-bottom: 16px; font-size: 0.95rem; line-height: 1.7; }
+    .privacy-content ul { color: var(--text-dim); padding-left: 20px; margin-bottom: 16px; }
+    .privacy-content li { margin-bottom: 8px; font-size: 0.95rem; }
+
+    /* Footer */
+    footer {
+      padding: 32px; text-align: center;
+      border-top: 1px solid var(--border);
+      color: var(--text-dim); font-size: 0.85rem;
+    }
+
+    footer a { color: var(--accent-light); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .hero h1 { font-size: 2.5rem; }
+      .features-grid { grid-template-columns: 1fr; }
+      .steps { grid-template-columns: repeat(2, 1fr); }
+      nav { padding: 12px 16px; }
+      .nav-links { gap: 16px; }
+      .container { padding: 0 20px; }
+      .privacy-content { padding: 28px; }
+    }
+
+    @media (max-width: 480px) {
+      .hero h1 { font-size: 2rem; }
+      .steps { grid-template-columns: 1fr; }
+      .hero-buttons { flex-direction: column; align-items: center; }
+      .platform-logos { gap: 24px; }
+    }
+
+    /* Fade animation */
+    .fade-in {
+      opacity: 0; transform: translateY(20px);
+      transition: opacity 0.6s ease-out, transform 0.6s ease-out;
+    }
+    .fade-in.visible { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+
+<div class="bg-grid"></div>
+<div class="bg-glow bg-glow-1"></div>
+<div class="bg-glow bg-glow-2"></div>
+
+<nav>
+  <a href="#" class="nav-logo">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+    </svg>
+    Communication Triage
+  </a>
+  <div class="nav-links">
+    <a href="#features">Features</a>
+    <a href="#how-it-works">How It Works</a>
+    <a href="#privacy">Privacy</a>
+    <a href="#install" class="btn btn-primary" style="padding: 8px 20px; font-size: 0.85rem;">Add to Chrome</a>
+  </div>
+</nav>
+
+<!-- Hero -->
+<section class="hero" id="install">
+  <div class="container">
+    <div class="hero-inner">
+      <div class="hero-badge">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        Free Chrome Extension
+      </div>
+      <h1>Never Forget to <span class="highlight">Respond</span></h1>
+      <p class="hero-desc">
+        Track pending messages across Slack, Gmail, iMessage, LinkedIn, and WhatsApp — all from a clean Chrome sidebar. One place for everything you need to reply to.
+      </p>
+      <div class="hero-buttons">
+        <a href="#" class="btn btn-primary" id="chrome-install-btn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0zM1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29zm13.342 2.166a5.446 5.446 0 0 1 1.45 7.09l.002.001-3.953 6.848c.365.035.735.054 1.11.054 6.627 0 12-5.373 12-12 0-1.016-.127-2.005-.367-2.948H15.31z"/></svg>
+          Add to Chrome — It's Free
+        </a>
+        <a href="#features" class="btn btn-outline">Learn More</a>
+      </div>
+
+      <!-- Extension Mockup -->
+      <div class="hero-screenshot">
+        <div class="mockup">
+          <div class="mockup-header">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+            </svg>
+            <span>Triage Center</span>
+            <span class="mockup-badge">3</span>
+          </div>
+
+          <div class="mockup-task" style="border-left: 3px solid var(--danger);">
+            <div class="mockup-platform" style="background: #EA4335;">G</div>
+            <div class="mockup-task-text">
+              <div class="mockup-task-sender">From: Alex Chen</div>
+              Review Q4 budget proposal
+              <div class="mockup-task-time">2h ago</div>
+            </div>
+            <div class="mockup-check"></div>
+          </div>
+
+          <div class="mockup-task" style="border-left: 3px solid #f59e0b;">
+            <div class="mockup-platform" style="background: #4A154B;">S</div>
+            <div class="mockup-task-text">
+              <div class="mockup-task-sender">From: Design Team</div>
+              Feedback on new mockups?
+              <div class="mockup-task-time">5h ago</div>
+            </div>
+            <div class="mockup-check"></div>
+          </div>
+
+          <div class="mockup-task" style="border-left: 3px solid var(--success);">
+            <div class="mockup-platform" style="background: #0A66C2;">L</div>
+            <div class="mockup-task-text">
+              <div class="mockup-task-sender">From: Sarah M.</div>
+              Interested in your project
+              <div class="mockup-task-time">1d ago</div>
+            </div>
+            <div class="mockup-check"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Platform Logos -->
+<section class="platforms">
+  <div class="container">
+    <div class="platforms-label">Works with your favorite platforms</div>
+    <div class="platform-logos">
+      <div class="platform-item">
+        <div class="platform-icon" style="background: rgba(234,67,53,0.15);">
+          <svg viewBox="0 0 24 24" fill="#EA4335"><path d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/></svg>
+        </div>
+        <span class="platform-name">Gmail</span>
+      </div>
+      <div class="platform-item">
+        <div class="platform-icon" style="background: rgba(74,21,75,0.2);">
+          <svg viewBox="0 0 24 24" fill="#E01E5A"><path d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52v2.52zM6.313 15.165a2.527 2.527 0 0 1 2.521-2.52 2.527 2.527 0 0 1 2.521 2.52v6.313A2.528 2.528 0 0 1 8.834 24a2.528 2.528 0 0 1-2.521-2.522v-6.313z"/></svg>
+        </div>
+        <span class="platform-name">Slack</span>
+      </div>
+      <div class="platform-item">
+        <div class="platform-icon" style="background: rgba(52,199,89,0.15);">
+          <svg viewBox="0 0 24 24" fill="#34C759"><path d="M12 2C6.477 2 2 5.813 2 10.5c0 2.34 1.054 4.456 2.753 6.017-.235 2.106-1.3 3.76-1.32 3.79a.5.5 0 0 0 .434.743c2.06-.05 3.88-.825 5.168-1.584.94.214 1.93.334 2.965.334 5.523 0 10-3.813 10-8.5S17.523 2 12 2z"/></svg>
+        </div>
+        <span class="platform-name">iMessage</span>
+      </div>
+      <div class="platform-item">
+        <div class="platform-icon" style="background: rgba(10,102,194,0.15);">
+          <svg viewBox="0 0 24 24" fill="#0A66C2"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
+        </div>
+        <span class="platform-name">LinkedIn</span>
+      </div>
+      <div class="platform-item">
+        <div class="platform-icon" style="background: rgba(37,211,102,0.15);">
+          <svg viewBox="0 0 24 24" fill="#25D366"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+        </div>
+        <span class="platform-name">WhatsApp</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Features -->
+<section class="features" id="features">
+  <div class="container">
+    <div class="section-header">
+      <div class="section-tag">Features</div>
+      <h2 class="section-title">Everything You Need</h2>
+    </div>
+    <div class="features-grid">
+      <div class="feature-card fade-in">
+        <div class="feature-icon" style="background: rgba(99,102,241,0.15);">&#x1F4E5;</div>
+        <h3>Multi-Platform Tracking</h3>
+        <p>Track messages from Slack, Gmail, iMessage, LinkedIn, and WhatsApp all in one sidebar.</p>
+      </div>
+      <div class="feature-card fade-in">
+        <div class="feature-icon" style="background: rgba(239,68,68,0.15);">&#x1F6A8;</div>
+        <h3>Priority System</h3>
+        <p>Mark messages as urgent, normal, or low priority. Urgent items float to the top so you never miss what matters.</p>
+      </div>
+      <div class="feature-card fade-in">
+        <div class="feature-icon" style="background: rgba(34,197,94,0.15);">&#x2601;</div>
+        <h3>Cloud Sync</h3>
+        <p>Your triage list syncs across devices via Supabase. Sign in with Google and pick up where you left off.</p>
+      </div>
+      <div class="feature-card fade-in">
+        <div class="feature-icon" style="background: rgba(245,158,11,0.15);">&#x23F0;</div>
+        <h3>Overdue Alerts</h3>
+        <p>Messages older than 24 hours get highlighted. After 48 hours, they turn red so nothing slips through.</p>
+      </div>
+      <div class="feature-card fade-in">
+        <div class="feature-icon" style="background: rgba(139,92,246,0.15);">&#x1F50D;</div>
+        <h3>Search & Filter</h3>
+        <p>Quickly find messages by platform, sender, or keywords. Filter by any platform to focus on what matters now.</p>
+      </div>
+      <div class="feature-card fade-in">
+        <div class="feature-icon" style="background: rgba(59,130,246,0.15);">&#x26A1;</div>
+        <h3>Realtime Updates</h3>
+        <p>Connected integrations push new messages instantly. Your sidebar lights up the moment something needs attention.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- How It Works -->
+<section class="how-it-works" id="how-it-works">
+  <div class="container">
+    <div class="section-header">
+      <div class="section-tag">How It Works</div>
+      <h2 class="section-title">Simple as 1-2-3-4</h2>
+    </div>
+    <div class="steps">
+      <div class="step fade-in">
+        <div class="step-number">1</div>
+        <h3>Install</h3>
+        <p>Add the extension from the Chrome Web Store. Takes 10 seconds.</p>
+      </div>
+      <div class="step fade-in">
+        <div class="step-number">2</div>
+        <h3>Sign In</h3>
+        <p>Use Google Sign-In to create your private, secure account.</p>
+      </div>
+      <div class="step fade-in">
+        <div class="step-number">3</div>
+        <h3>Add Messages</h3>
+        <p>Type what you need to respond to, pick the platform, and set a priority.</p>
+      </div>
+      <div class="step fade-in">
+        <div class="step-number">4</div>
+        <h3>Check Them Off</h3>
+        <p>Hit the checkmark once you've responded. Enjoy the "All Clear" view.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CTA -->
+<section class="cta">
+  <div class="container">
+    <div class="cta-box fade-in">
+      <h2>Stop Forgetting to Reply</h2>
+      <p>Join people who never miss an important message again.</p>
+      <a href="#" class="btn btn-primary" style="font-size: 1.1rem; padding: 16px 36px;">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0zM1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29zm13.342 2.166a5.446 5.446 0 0 1 1.45 7.09l.002.001-3.953 6.848c.365.035.735.054 1.11.054 6.627 0 12-5.373 12-12 0-1.016-.127-2.005-.367-2.948H15.31z"/></svg>
+        Add to Chrome — Free
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- Privacy Policy -->
+<section class="privacy" id="privacy">
+  <div class="container">
+    <div class="privacy-content">
+      <h2>Privacy Policy</h2>
+      <p class="date">Last updated: February 28, 2026</p>
+
+      <h3>Overview</h3>
+      <p>Communication Triage ("the Extension") is a Chrome extension developed by Sara Nazari. This privacy policy explains how the Extension handles your data.</p>
+
+      <h3>Data We Collect</h3>
+      <p>The Extension collects and stores the following data, which you voluntarily provide:</p>
+      <ul>
+        <li><strong>Google Account Email:</strong> Used for authentication and to associate your data with your account.</li>
+        <li><strong>Task Data:</strong> Messages and reminders you create within the Extension, including task text, sender names, message links, notes, priority levels, and platform tags.</li>
+      </ul>
+
+      <h3>How We Use Your Data</h3>
+      <p>Your data is used solely to provide the Extension's functionality:</p>
+      <ul>
+        <li>Displaying your pending messages in the Chrome sidebar</li>
+        <li>Syncing your data across devices</li>
+        <li>Sending you badge notifications about pending items</li>
+      </ul>
+
+      <h3>Data Storage</h3>
+      <p>Your data is stored securely in Supabase (a hosted PostgreSQL database) with Row Level Security (RLS) enabled. This means only you can access your own data. Your data is transmitted over encrypted HTTPS connections.</p>
+
+      <h3>Third-Party Services</h3>
+      <ul>
+        <li><strong>Google OAuth:</strong> Used for secure authentication. We only receive your email address and display name.</li>
+        <li><strong>Supabase:</strong> Used for secure cloud data storage and real-time synchronization.</li>
+      </ul>
+
+      <h3>Data Sharing</h3>
+      <p>We do not sell, trade, or share your personal data with any third parties. Your task data is private to your account.</p>
+
+      <h3>Data Deletion</h3>
+      <p>You can delete individual tasks at any time through the Extension. To delete all your data, sign out and contact us at saranazari80@gmail.com to request complete data removal.</p>
+
+      <h3>Permissions</h3>
+      <p>The Extension requests the following Chrome permissions:</p>
+      <ul>
+        <li><strong>storage:</strong> To save your preferences locally (theme, sound settings)</li>
+        <li><strong>sidePanel:</strong> To display the triage sidebar</li>
+        <li><strong>alarms:</strong> To periodically sync your data</li>
+        <li><strong>identity:</strong> To enable Google Sign-In</li>
+      </ul>
+
+      <h3>Changes to This Policy</h3>
+      <p>We may update this privacy policy from time to time. Changes will be posted on this page with an updated date.</p>
+
+      <h3>Contact</h3>
+      <p>If you have questions about this privacy policy, contact Sara Nazari at <a href="mailto:saranazari80@gmail.com" style="color: var(--accent-light);">saranazari80@gmail.com</a>.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="container">
+    &copy; 2026 Sara Nazari. Built with passion. |
+    <a href="#privacy">Privacy Policy</a> |
+    <a href="https://github.com/SaraTnazari" target="_blank">GitHub</a>
+  </div>
+</footer>
+
+<script>
+  // Scroll animations
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) entry.target.classList.add('visible');
+    });
+  }, { threshold: 0.1 });
+
+  document.querySelectorAll('.fade-in').forEach(el => observer.observe(el));
+
+  // Smooth scroll
+  document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+    anchor.addEventListener('click', function(e) {
+      if (this.getAttribute('href') === '#') return;
+      e.preventDefault();
+      const target = document.querySelector(this.getAttribute('href'));
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+</script>
+
+</body>
+</html>
